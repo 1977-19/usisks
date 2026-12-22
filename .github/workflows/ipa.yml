@@ -1,0 +1,30 @@
+name: build-ipa
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  ipa:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: bash ios/build.sh 2>&1 | tee build.log
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AbstractJudge-ipa
+          path: AbstractJudge.ipa
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "build-${{ github.run_number }}" AbstractJudge.ipa --title "抽象大法官 build ${{ github.run_number }}" --notes "未签名 IPA，请用 AltStore / Sideloadly / 轻松签 / TrollStore 安装"
+      - name: Publish to ipa branch
+        if: always()
+        run: |
+          mkdir out && cp build.log out/ && { cp AbstractJudge.ipa out/ 2>/dev/null || true; }
+          cd out && git init -q -b ipa && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "ipa from ${{ github.sha }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ipa

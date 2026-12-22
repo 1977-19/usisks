@@ -1,0 +1,2 @@
+{ "name": "abstract-judge", "private": true, "scripts": { "build": "esbuild src/main.js --bundle --minify --format=iife --target=ios15 --outfile=web/game.js" },
+  "dependencies": { "three": "0.170.0" }, "devDependencies": { "esbuild": "^0.25.0" } }
