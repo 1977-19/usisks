@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { V, rnd, pick, clamp, box, cyl, mat, mesh } from './util.js';
-import { CASES, PROTEST, CHEER, LIGHT, YELL, TITLES } from './data.js';
+import { CASES, STORY, PROTEST, CHEER, LIGHT, YELL, TITLES } from './data.js';
 import { sfx, unlock, toggleMusic, setFast, haptic } from './audio.js';
 import { makePerson, animate } from './people.js';
 import { buildCourt, buildBench, buildCorridor, chair, crack, M } from './world.js';
@@ -16,8 +16,10 @@ for (const s of [scene, vm]) {
   s.add(new THREE.HemisphereLight(0xfff1d8, 0x4a2a1c, 1.75));
   const d = new THREE.DirectionalLight(0xffe2b8, 1.25); d.position.set(3, 6, 4); s.add(d);
 }
+const stage = document.getElementById('stage');
+const SW = () => stage.clientWidth, SH = () => stage.clientHeight, srect = () => stage.getBoundingClientRect();
 function resize() {
-  const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false);
+  const w = SW(), h = SH(); renderer.setSize(w, h, false);
   // 保证竖屏横向视野，横屏/平板不至于过窄
   const fov = clamp(2 * Math.atan(Math.tan(23 * Math.PI / 180) / (w / h)) * 180 / Math.PI, 55, 84);
   for (const c of [camera, vmCam]) { c.aspect = w / h; c.fov = fov; c.updateProjectionMatrix(); }
@@ -99,6 +101,7 @@ const defendantAt = () => V(0, .12, -3.45);
 function nextCase() {
   if (G.phase !== 'bench' && G.phase !== 'walk') return;
   if (!G.deck.length) G.deck = [...CASES].sort(() => Math.random() - .5);
+  if (!G.told) { G.told = 1; G.deck.push(...[...STORY].reverse()); }
   const c = G.deck.pop(); G.cur = c;
   if (G.def) { court.remove(G.def.root); people.splice(people.indexOf(G.def), 1); }
   const d = addPerson({ wear: c.wear, scale: 1.14, shirt: pick([0xdfe8ef, 0x5b7fb0, 0xc7662f, 0xd9d2c0]), hp: 1 }, 0, .12, -3.45); G.def = d; d.defendant = true; d.enter = 1;
@@ -112,8 +115,9 @@ function verdict(val) {
   const judge = val < lo ? -1 : val > hi ? 1 : 0;
   const word = val === 999 ? '死刑' : val === 0 ? '无罪' : `监禁${val}年`;
   const v = $('verdict'); v.className = 'hud ' + (val === 999 ? 'red' : val === 0 ? 'green' : judge ? 'pink' : 'gold');
-  v.innerHTML = `<i>${c.t}，</i><b>${word}</b><em>${judge > 0 ? '太重了！' : judge < 0 ? '太轻了！' : '判得好！'}</em>`; v.hidden = false; void v.offsetWidth; v.classList.add('show');
+  v.innerHTML = `<i>${c.t}，</i><b>${word}</b><em>${judge > 0 ? '太重了！' : judge < 0 ? '太轻了！' : '判得好！'}</em>${c.next ? `<u>后续：${c.next}</u>` : ''}`; v.hidden = false; void v.offsetWidth; v.classList.add('show');
   sfx.gavel(); G.shake = .35;
+  if (c.snap) { const gone = crowd.filter((p, i) => i % 2); after(.6, () => { for (const p of gone) p.root.visible = false; sfx.gasp(); }); after(3.6, () => { for (const p of gone) p.root.visible = true; }); }
   const d = G.def;
   d.state = val === 999 ? 'tpose' : val === 0 ? 'dance' : judge > 0 ? 'hands' : judge < 0 ? 'dance' : 'idle';
   if (val === 999) after(1, () => { if (d.defendant) { launch(d, V(rnd(-1.5, 1.5), 8, rnd(-2, 0)), true); sfx.squeak(); } });
@@ -127,7 +131,7 @@ function verdict(val) {
   });
   for (const p of crowd) if (p.state === 'sit' || p.state === 'angry') p.state = (G.anger >= 3.5 && judge && Math.random() < G.anger / 10) || (!judge && Math.random() < .3) ? 'angry' : 'sit';
   hud();
-  after(2.5, () => {
+  after(c.next ? 4 : 2.5, () => {
     v.hidden = true;
     if (G.phase !== 'bench' && G.phase !== 'walk') return;
     if (G.anger >= 10) { startBrawl('群众暴动！'); return; }
@@ -263,11 +267,11 @@ tap('music', () => { $('music').classList.toggle('off', !toggleMusic()); });
 tap('start', () => { $('title').hidden = true; G.paused = false; sfx.gavel(); nextCase(); });
 tap('again', () => location.reload());
 
-function cast(e) { ray.setFromCamera({ x: e.clientX / innerWidth * 2 - 1, y: -e.clientY / innerHeight * 2 + 1 }, camera); }
+function cast(e) { ray.setFromCamera({ x: (e.clientX - srect().left) / SW() * 2 - 1, y: -(e.clientY - srect().top) / SH() * 2 + 1 }, camera); }
 // 按屏幕距离判定，手指点偏一点也算
 function nearButton(e) {
   let best = null, bd = 40;
-  for (const b of bench.buttons) { const s = b.getWorldPosition(V()).add(V(0, .1, 0)).project(camera); const d = Math.hypot((s.x + 1) / 2 * innerWidth - e.clientX, (1 - s.y) / 2 * innerHeight - e.clientY); if (d < bd) { bd = d; best = b; } }
+  for (const b of bench.buttons) { const s = b.getWorldPosition(V()).add(V(0, .1, 0)).project(camera); const d = Math.hypot((s.x + 1) / 2 * SW() - (e.clientX - srect().left), (1 - s.y) / 2 * SH() - (e.clientY - srect().top)); if (d < bd) { bd = d; best = b; } }
   return best;
 }
 $('c').addEventListener('pointerdown', e => {
@@ -436,8 +440,8 @@ function place(el, pos, dy = 0) {
   el.style.display = ok ? '' : 'none';
   if (!ok) return;
   const hw = el.offsetWidth / 2 + 6;
-  el.style.left = clamp((s.x + 1) / 2 * innerWidth, hw, innerWidth - hw) + 'px';
-  el.style.top = clamp((1 - s.y) / 2 * innerHeight + dy, 110, innerHeight * .7) + 'px';
+  el.style.left = clamp((s.x + 1) / 2 * SW(), hw, SW() - hw) + 'px';
+  el.style.top = clamp((1 - s.y) / 2 * SH() + dy, 110, SH() * .7) + 'px';
 }
 function overlay(dt) {
   for (let i = bubbles.length - 1; i >= 0; i--) {
@@ -450,7 +454,7 @@ function overlay(dt) {
   const arrow = $('arrow'); arrow.hidden = !(G.phase === 'door' || G.phase === 'hall' && G.bossDead);
   if (!arrow.hidden) {
     const t = G.phase === 'door' ? V(0, 2, -13) : V(100, 2, -35), rel = camera.worldToLocal(t.clone());
-    if (rel.z < 0 && Math.abs(rel.x / rel.z) < .35) { arrow.textContent = '▼'; place(arrow, t, -40); } else { arrow.textContent = rel.x < 0 ? '◀' : '▶'; arrow.style.display = ''; arrow.style.left = (rel.x < 0 ? 28 : innerWidth - 28) + 'px'; arrow.style.top = '45%'; }
+    if (rel.z < 0 && Math.abs(rel.x / rel.z) < .35) { arrow.textContent = '▼'; place(arrow, t, -40); } else { arrow.textContent = rel.x < 0 ? '◀' : '▶'; arrow.style.display = ''; arrow.style.left = (rel.x < 0 ? 28 : SW() - 28) + 'px'; arrow.style.top = '45%'; }
   }
 }
 

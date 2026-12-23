@@ -2,6 +2,7 @@
 # 在 macOS（装有 Xcode）上生成未签名 IPA
 set -euo pipefail
 cd "$(dirname "$0")/.."
+npm install --no-package-lock && npm run build
 APP=build/Payload/AbstractJudge.app
 rm -rf build AbstractJudge.ipa && mkdir -p "$APP/www"
 xcrun -sdk iphoneos swiftc -target arm64-apple-ios15.0 -parse-as-library -O ios/App.swift -o "$APP/AbstractJudge"
